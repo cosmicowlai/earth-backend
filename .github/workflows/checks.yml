@@ -1,0 +1,56 @@
+name: Checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+  browser:
+    if: vars.EARTH_FRONTEND_REPOSITORY != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: earth-backend
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.EARTH_FRONTEND_REPOSITORY }}
+          token: ${{ secrets.EARTH_FRONTEND_READ_TOKEN || github.token }}
+          path: earth-frontend
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix earth-frontend && npm ci --prefix earth-backend
+      - run: |
+          for file in city-catalog.json display-city.ts policy-version.ts
+          do
+            cmp "earth-backend/src/community/$file" "earth-frontend/src/features/community/$file"
+          done
+      - working-directory: earth-backend
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+      - working-directory: earth-backend
+        run: npm run test:e2e
+        env:
+          EARTH_BROWSER: ${{ matrix.browser }}
+          STORYBOOK_DISABLE_TELEMETRY: 1

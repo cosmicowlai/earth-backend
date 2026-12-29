@@ -1,0 +1,85 @@
+{
+  "name": "earth-backend",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "nest start --watch",
+    "build": "nest build",
+    "db:snapshot": "node scripts/snapshot.mjs",
+    "billing:reconcile": "tsx scripts/reconcile.ts",
+    "monitor": "node scripts/monitor.mjs",
+    "start": "node dist/main.js",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.scripts.json",
+    "test": "tsx --test test/*.test.ts",
+    "user:role": "tsx scripts/user-role.ts",
+    "moderate:content": "tsx scripts/moderate-content.ts",
+    "moderate:photos": "tsx scripts/moderate-photos.ts",
+    "seed": "tsx scripts/seed.ts",
+    "seed:quickies": "tsx scripts/seed-quickies.ts",
+    "seed:cover-samples": "tsx scripts/seed-event-cover-samples.ts",
+    "seed:reset": "tsx scripts/reset-seed.ts",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@nestjs/common": "^12.3.2",
+    "@nestjs/config": "^12.0.1",
+    "@nestjs/core": "^12.3.2",
+    "@nestjs/platform-express": "^12.3.2",
+    "@nestjs/throttler": "^6.4.0",
+    "@tensorflow/tfjs": "^4.22.0",
+    "@tensorflow/tfjs-backend-wasm": "^4.22.0",
+    "@turf/boolean-point-in-polygon": "7.4.0",
+    "@types/geojson": "7946.0.16",
+    "@vladmandic/face-api": "^1.7.15",
+    "better-auth": "^1.7.22",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.14.2",
+    "countries-list": "3.4.1",
+    "geo-tz": "8.1.11",
+    "geokdbush": "2.1.0",
+    "helmet": "^8.1.0",
+    "kdbush": "4.1.0",
+    "libphonenumber-js": "^1.13.16",
+    "pg": "^8.23.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "sharp": "^0.35.5",
+    "swagger-ui-dist": "^5.36.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "@nestjs/cli": "^12.0.11",
+    "@nestjs/testing": "^12.3.2",
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^24.0.0",
+    "@types/pg": "^8.23.1",
+    "@types/supertest": "^6.0.3",
+    "eslint": "^10.14.0",
+    "eslint-plugin-react-hooks": "^7.0.0",
+    "eslint-plugin-react-refresh": "^0.4.24",
+    "globals": "^17.0.0",
+    "prettier": "^3.6.0",
+    "supertest": "^7.1.0",
+    "tsx": "^4.20.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.46.0",
+    "vite": "^8.3.5"
+  },
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "allowScripts": {
+    "@scarf/scarf": false,
+    "core-js": false,
+    "esbuild@0.28.2": true
+  },
+  "overrides": {
+    "shapefile": {
+      "text-encoding": "npm:@kayahr/text-encoding@2.2.2"
+    }
+  }
+}
