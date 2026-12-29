@@ -1,0 +1,51 @@
+x-defaults: &defaults
+  restart: unless-stopped
+  security_opt: [no-new-privileges:true]
+  logging:
+    driver: local
+    options:
+      max-size: 10m
+      max-file: '3'
+
+services:
+  backend:
+    <<: *defaults
+    image: ${BACKEND_IMAGE:-earth-unconfigured}
+    env_file:
+      - path: ./api.env
+        format: raw
+    environment:
+      NODE_ENV: production
+      PORT: '3000'
+      FRONTEND_ORIGIN: https://${DOMAIN:?}
+      BETTER_AUTH_URL: https://${DOMAIN:?}
+      TRUST_PROXY: loopback,linklocal,uniquelocal
+      TRIPS_DATABASE_PATH: /app/data/trips.sqlite
+      EARTH_REQUIRE_EXISTING_DB: ${REQUIRE_DB:-true}
+    volumes:
+      - data:/app/data
+    ports:
+      - '127.0.0.1:${API_PORT:?}:3000'
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          'fetch("http://127.0.0.1:3000/api/health/ready").then(r=>process.exit(r.ok?0:1))',
+        ]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+  frontend:
+    <<: *defaults
+    image: ${FRONTEND_IMAGE:-earth-unconfigured}
+    ports:
+      - '127.0.0.1:${WEB_PORT:?}:80'
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1/']
+      interval: 5s
+      timeout: 4s
+      retries: 8
+volumes:
+  data:
