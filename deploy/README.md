@@ -47,6 +47,24 @@ sudo awk '{print "31.97.235.248", $1, $2}' /etc/ssh/ssh_host_ed25519_key.pub
 
 If DNS is ready for only one pair, use `sudo bash deploy/setup.sh dev YOUR_EMAIL` and repeat with stage and prod later. Re-running the setup preserves existing keys and API settings. Nginx may return 502 until the first successful deployments. Dev and stage are publicly reachable by default. Use synthetic data and restrict tester access before exposing private data.
 
+### Check SSH access for earth-ci
+
+Keep the current administrator session open. Check the active SSH policy before the first deployment.
+
+```bash
+sudo sshd -T | grep '^allowusers '
+sudo grep -inE '^[[:space:]]*(AllowUsers|Match)[[:space:]]' /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf
+```
+
+If the server logs say earth-ci is missing from AllowUsers, use sudoedit on the file containing the applicable directive. Append earth-ci to its existing list, preserving all administrator accounts and restrictions. Do not introduce an allowlist on an unrestricted host. Check any Match blocks separately. Validate before reloading and verify a second administrator login before closing the first session.
+
+```bash
+sudo sshd -t && sudo systemctl reload ssh
+sudo sshd -T | grep '^allowusers '
+```
+
+Re-run the failed deploy job in GitHub Actions. Check `sudo journalctl -u ssh --since "5 minutes ago" | grep earth-ci` for the authentication result.
+
 ### GHCR access
 
 For private packages, use a dedicated GitHub account with read access to both packages and a [classic token with read:packages](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry). Authorize organization SSO if applicable. On the VPS sign in once as root, the user that pulls images through sudo. Enter the token at the password prompt. Protect the root Docker credential file.
