@@ -57,6 +57,7 @@ fi
 # Validate the actual HTTPS vhost, including the certificate and Nginx upstream.
 domain=$(sed -n 's/^DOMAIN=//p' .env)
 probe() {
+  printf 'Checking https://%s%s via local Nginx\n' "$1" "$2" >&2
   curl --fail --silent --show-error --max-time 10 --retry 3 --retry-delay 2 \
     --resolve "$1:443:127.0.0.1" "https://$1$2"
 }
