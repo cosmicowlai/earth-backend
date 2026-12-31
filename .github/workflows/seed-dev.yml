@@ -1,0 +1,29 @@
+name: Seed hosted dev
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type seed-dev to add demo content and briefly stop the dev API
+        required: true
+        type: string
+permissions: {}
+jobs:
+  seed:
+    if: github.ref == 'refs/heads/dev' && inputs.confirm == 'seed-dev'
+    runs-on: ubuntu-latest
+    environment: dev
+    timeout-minutes: 20
+    steps:
+      - name: Seed the installed dev backend
+        env:
+          SSH_KEY: ${{ secrets.EARTH_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.EARTH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$RUNNER_TEMP/earth"
+          trap 'rm -f "$key" "$key.hosts"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$key.hosts"
+          printf 'seed-dev\n' | ssh -T -i "$key" -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$key.hosts" earth-ci@31.97.235.248

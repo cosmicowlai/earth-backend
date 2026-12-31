@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Forced SSH command. The only input accepted from CI is an image digest.
+# Forced SSH command. Accept a digest or the fixed dev-only seed request.
 set -euo pipefail
 umask 077
 case $1 in dev|stage|prod) ;; *) exit 2;; esac
@@ -8,6 +8,27 @@ cd "/etc/earth/$1"
 exec 9>release.lock
 flock -w 420 9
 IFS= read -r -t 15 digest
+if [[ $digest == seed-dev && $1 == dev && $2 == backend ]]; then
+  test -f initialized
+  grep -Fxq 'DOMAIN=dev.earth.cosmicowl.in' .env
+  compose=(docker compose -p earth-dev)
+  id=$("${compose[@]}" ps -q backend)
+  image=$(docker inspect -f '{{.Image}}' "$id")
+  volume=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/app/data"}}{{.Name}}{{end}}{{end}}' "$id")
+  [[ $volume == earth-dev_data ]] || { echo 'Unexpected dev volume'; exit 1; }
+  docker exec "$id" test -f dist/demo/hosted-seed.js || { echo 'Deploy the updated dev backend first'; exit 1; }
+  "${compose[@]}" stop backend
+  trap 'docker start "$id" >/dev/null' EXIT
+  /usr/local/sbin/earth-backup dev before
+  docker run --rm --network none --user 1000:1000 --security-opt no-new-privileges \
+    --mount "type=volume,src=$volume,dst=/app/data" -e NODE_ENV=development -e EARTH_SEED_TARGET=earth-dev \
+    --entrypoint node "$image" dist/demo/hosted-seed.js
+  docker start "$id" >/dev/null
+  trap - EXIT
+  curl -fsS --max-time 5 --retry 20 --retry-delay 2 --retry-connrefused \
+    http://127.0.0.1:3101/api/health/ready | grep -F '"ready"'
+  exit 0
+fi
 [[ $digest =~ ^sha256:[a-f0-9]{64}$ ]] || exit 2
 image="ghcr.io/cosmicowlai/earth-$2@$digest"
 compose=(docker compose -p "earth-$1")
@@ -40,9 +61,8 @@ probe() {
     --resolve "$1:443:127.0.0.1" "https://$1$2"
 }
 if [[ $2 == backend ]]; then
-  for host in "$domain" "api.$domain"; do
-    probe "$host" /api/health/ready | grep -F '"ready"' >/dev/null
-  done
+  probe "$domain" /api/health/ready | grep -F '"ready"' >/dev/null
+  probe "api.$domain" /health/ready | grep -F '"ready"' >/dev/null
 else
   probe "$domain" / | grep -i '<!doctype html' >/dev/null
 fi

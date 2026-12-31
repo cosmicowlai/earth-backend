@@ -92,9 +92,35 @@ test('production rejects existing demo accounts and reserves their email domain'
       new AuthService(db).initialize(),
       /Production cannot start with demo accounts/,
     );
+    process.env.FRONTEND_ORIGIN = process.env.BETTER_AUTH_URL =
+      'https://dev.earth.cosmicowl.in';
+    await assert.rejects(
+      new AuthService(db).initialize(),
+      /Production cannot start/,
+    );
+    db.exec(`
+      CREATE TABLE demo_seed_records (key TEXT PRIMARY KEY, entity_id TEXT NOT NULL);
+      INSERT INTO demo_seed_records VALUES ('hosted-dev-v1', 'content-only');
+    `);
+    await new AuthService(db).initialize();
+    for (const origin of [
+      'https://stage.earth.cosmicowl.in',
+      'https://earth.cosmicowl.in',
+    ]) {
+      process.env.FRONTEND_ORIGIN = process.env.BETTER_AUTH_URL = origin;
+      await assert.rejects(
+        new AuthService(db).initialize(),
+        /Production cannot start/,
+      );
+    }
   } finally {
     db.close();
-    for (const key of ['NODE_ENV', 'BETTER_AUTH_SECRET', 'BETTER_AUTH_URL']) {
+    for (const key of [
+      'NODE_ENV',
+      'BETTER_AUTH_SECRET',
+      'BETTER_AUTH_URL',
+      'FRONTEND_ORIGIN',
+    ]) {
       if (environment[key] === undefined) delete process.env[key];
       else process.env[key] = environment[key];
     }

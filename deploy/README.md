@@ -8,7 +8,28 @@ Set up the VPS once from the Hostinger terminal and configure GitHub in the brow
 | stage  | stage              | stage.earth.cosmicowl.in | api.stage.earth.cosmicowl.in | 3102 / 3202              |
 | master | prod               | earth.cosmicowl.in       | api.earth.cosmicowl.in       | 3103 / 3203              |
 
-Both hostnames serve /api paths. The web app calls relative /api URLs on its own origin to preserve cookie sessions, OAuth and the existing Content Security Policy. The API hostname is an additional endpoint for direct clients. Use /api/health/ready there. A 404 on its bare root is intentional.
+Use the API hostname as the base URL without an /api suffix. For example, https://api.dev.earth.cosmicowl.in/health/ready reaches NestJS at /api/health/ready. The bare API hostname serves /api/health. Existing /api/... URLs still work. The web app keeps same-origin /api calls and its existing OAuth callbacks.
+
+### Existing VPS installations
+
+New installations use the updated Nginx template automatically. For an existing installation, after merging the template and updater to dev, run these commands once **on the VPS** from the original bootstrap checkout. Verify the fetched commit before running the script as root.
+
+```bash
+cd ~/earth-bootstrap
+git -c credential.helper= fetch origin dev
+git log -1 --oneline FETCH_HEAD
+git restore --source=FETCH_HEAD -- deploy/site.template deploy/update-nginx.sh
+sudo bash deploy/update-nginx.sh
+```
+
+The updater backs up and updates the generated Earth sites only. It skips absent sites, stops before writing if a site was customized, and restores backups on validation or reload failure. For a customized site, merge the API server block manually using the displayed diff, then run `sudo nginx -t && sudo systemctl reload nginx`. Existing release scripts checking /api/health/ready remain compatible. No DNS or certificate changes are needed.
+
+```bash
+for host in api.dev.earth.cosmicowl.in api.stage.earth.cosmicowl.in api.earth.cosmicowl.in; do
+  curl -fsS "https://$host/health/ready"
+  echo
+done
+```
 
 ## 1. Install the workflows in GitHub
 
@@ -110,10 +131,31 @@ Set repository variable EARTH_FRONTEND_REPOSITORY to cosmicowlai/earth-frontend 
 1. Set **repository variable** EARTH_CD to true in both repositories. This enables all three target branches. It does not retroactively trigger a release.
 2. Merge the next PR into dev in each repo. For an immediate first release of already merged code, select Actions → Checks → Run workflow → dev in each repository if the workflow exists on the default branch. The same GitHub button can reapply configuration changes without a code change. No server deployment command is needed.
 3. Watch verify → publish → deploy. The backend also waits for the optional browser checks. Each repo deploys only its own component. GitHub builds Linux amd64 images. The VPS pulls the published digest, waits for container health and checks the HTTPS route locally through Nginx.
-4. Open https://dev.earth.cosmicowl.in and https://api.dev.earth.cosmicowl.in/api/health/ready externally. Verify login, refresh on a nested route, uploads and persistence. Promote dev → stage → master through PRs in the affected repos. Every merge, including master, deploys automatically when checks pass. Coordinate breaking changes with backward-compatible migrations.
+4. Open https://dev.earth.cosmicowl.in and https://api.dev.earth.cosmicowl.in/health/ready externally. Verify login, refresh on a nested route, uploads and persistence. Promote dev → stage → master through PRs in the affected repos. Every merge, including master, deploys automatically when checks pass. Coordinate breaking changes with backward-compatible migrations.
 
 ## Recovery and maintenance
 
 - EARTH_CD=false pauses new deployments. For rollback revert the relevant change through a PR if the schema remains compatible. Failed health checks need operator review. No automatic schema rollback is attempted.
 - Each environment has a separate Docker SQLite volume. Backend upgrades briefly stop writes for a verified backup. On backup failure the previous container is restarted. Daily and pre-release snapshots in /var/backups/earth/<environment> are kept for about a week. Check cron, configure encrypted off-site copies and verify restores before production. See [operations](../OPERATIONS.md).
 - For diagnostics use `sudo docker logs --tail 60 earth-dev-backend-1` and `sudo cat /etc/earth/dev/releases`. Never run compose down -v or global Docker prune. Host setup code changes require explicit review and reinstallation. Normal application releases are automatic.
+
+## Seed hosted dev from GitHub Actions
+
+This optional job adds demo content to dev only. It refreshes existing sample Quickies. It does not run during deployments. Regular users keep their accounts. Use your own test login because hosted demo profiles have no password credentials, sessions or moderator roles. Keep the API in production mode with SEED_DEMO_DATA=false.
+
+1. Merge the backend seed changes into dev. Wait for Checks → deploy to succeed. Confirm https://api.dev.earth.cosmicowl.in/health/ready responds. The image must include dist/demo/hosted-seed.js.
+2. Ensure .github/workflows/seed-dev.yml is on both dev and the [repository default branch](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow). If master is the default, use a PR containing only the workflow file to avoid promoting unrelated features. Remember that merging to master also runs production CI/CD.
+3. Once on the VPS, update only the installed release command. Use the original bootstrap checkout. Confirm the fetched commit matches the reviewed dev release before installing. Private repositories may prompt for read-only GitHub credentials.
+
+```bash
+cd ~/earth-bootstrap
+git -c credential.helper= fetch origin dev
+git log -1 --oneline FETCH_HEAD
+git show FETCH_HEAD:deploy/release.sh > release-reviewed.sh
+bash -n release-reviewed.sh && sudo install -o root -g root -m 755 release-reviewed.sh /usr/local/sbin/earth-release
+```
+
+4. In earth-backend → Actions → Seed hosted dev → Run workflow, select **dev**, type **seed-dev** and submit. The job reuses the dev environment EARTH_SSH_KEY and repository EARTH_KNOWN_HOSTS. No new secrets or frontend changes are required.
+5. Allow a brief dev API outage. The job locks deployments, checks the dev volume, stops the API, makes a verified snapshot and seeds a copy offline without provider secrets. Only a verified copy replaces the live database. Check for “Verified and installed dev demo content” and a ready response, then sign in at https://dev.earth.cosmicowl.in. Use the same workflow to refresh later.
+
+If the job is skipped, check the branch and confirmation. If it fails before the backup starts, verify the installed release command and deployed image. If interrupted, inspect the dev container and latest backup before retrying. Older backend versions without support for the hosted marker reject seeded databases. Restore the pre-seed snapshot before rolling back to such a version, accounting for later writes. Never copy dev data into stage or prod.

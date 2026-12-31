@@ -28,7 +28,10 @@ import {
 } from './demo-data';
 
 /** Additive and repeatable: existing accounts, trips, and interactions are never reset. */
-export async function seedDemoData(app: INestApplicationContext) {
+export async function seedDemoData(
+  app: INestApplicationContext,
+  password = demoPassword,
+) {
   const config = app.get(ConfigService);
   if (config.get('NODE_ENV') === 'production')
     throw new Error('Demo seeding is disabled in production.');
@@ -37,7 +40,7 @@ export async function seedDemoData(app: INestApplicationContext) {
   const community = app.get(CommunityService);
   const profiles = app.get(ProfilesService);
   const tripStore = app.get(TripsService);
-  await seedQuickies(db, auth, app.get(QuickiesService), community);
+  await seedQuickies(db, auth, app.get(QuickiesService), community, password);
   db.exec(
     'CREATE TABLE IF NOT EXISTS demo_seed_records (key TEXT PRIMARY KEY, entity_id TEXT NOT NULL)',
   );
@@ -63,7 +66,7 @@ export async function seedDemoData(app: INestApplicationContext) {
     if (!id) {
       const session = await auth.register({
         email: `${person.key}@demo.earth.test`,
-        password: demoPassword,
+        password,
         name: person.name,
         city: person.city,
       });
@@ -433,7 +436,7 @@ export async function seedDemoData(app: INestApplicationContext) {
   if (!moderatorId) {
     const session = await auth.register({
       email: 'moderator@demo.earth.test',
-      password: demoPassword,
+      password,
       name: 'Earth Demo Moderator',
       city: 'San Francisco',
     });
@@ -461,11 +464,7 @@ export async function seedDemoData(app: INestApplicationContext) {
     const key = `private-verification:${traveler.key}`;
     if (record(key) || !traveler.portrait) continue;
     const selfie = await sharp(
-      resolve(
-        __dirname,
-        '../../images/demo',
-        traveler.portrait,
-      ),
+      resolve(__dirname, '../../images/demo', traveler.portrait),
     )
       .jpeg()
       .toBuffer();
@@ -802,7 +801,8 @@ export async function seedDemoData(app: INestApplicationContext) {
   process.stdout.write(
     `\nDemo seed complete: ${addedUsers} travelers, ${addedTrips} trips, ${addedPhotos} photos, ${addedMembers} joined travelers, ${addedHistoricalTrips} completed demo trips, ${addedReviews} sample reviews, ${addedPulls} Magnet pulls added. Existing records were preserved.\n`,
   );
-  process.stdout.write(
-    `Database: ${resolve(config.get<string>('TRIPS_DATABASE_PATH') ?? 'data/trips.sqlite')}\nPreview login: maya@demo.earth.test or aarav@demo.earth.test\nModerators: maya@demo.earth.test and the demo moderator account\nPassword: ${demoPassword}\n`,
-  );
+  if (password === demoPassword)
+    process.stdout.write(
+      `Database: ${resolve(config.get<string>('TRIPS_DATABASE_PATH') ?? 'data/trips.sqlite')}\nPreview login: maya@demo.earth.test or aarav@demo.earth.test\nModerators: maya@demo.earth.test and the demo moderator account\nPassword: ${demoPassword}\n`,
+    );
 }
