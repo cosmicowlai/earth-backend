@@ -193,7 +193,21 @@ export class AuthService implements OnModuleInit {
         .prepare(
           "SELECT 1 FROM users WHERE email LIKE '%@demo.earth.test' LIMIT 1",
         )
-        .get()
+        .get() &&
+      !(
+        process.env.FRONTEND_ORIGIN === 'https://dev.earth.cosmicowl.in' &&
+        process.env.BETTER_AUTH_URL === process.env.FRONTEND_ORIGIN &&
+        this.db
+          .prepare(
+            "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='demo_seed_records'",
+          )
+          .get() &&
+        this.db
+          .prepare(
+            "SELECT 1 FROM demo_seed_records WHERE key='hosted-dev-v1' AND entity_id='content-only'",
+          )
+          .get()
+      )
     ) {
       throw new Error(
         'Production cannot start with demo accounts. Use a database without demo data.',

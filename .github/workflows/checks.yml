@@ -1,5 +1,8 @@
 name: Checks
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -36,6 +39,7 @@ jobs:
         with:
           repository: ${{ vars.EARTH_FRONTEND_REPOSITORY }}
           token: ${{ secrets.EARTH_FRONTEND_READ_TOKEN || github.token }}
+          ref: ${{ github.base_ref || (contains(fromJSON('["dev","stage","master"]'), github.ref_name) && github.ref_name || 'dev') }}
           path: earth-frontend
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -54,3 +58,61 @@ jobs:
         env:
           EARTH_BROWSER: ${{ matrix.browser }}
           STORYBOOK_DISABLE_TELEMETRY: 1
+
+  publish:
+    needs: [verify, browser]
+    if: >-
+      always() && !cancelled() && needs.verify.result == 'success' &&
+      (needs.browser.result == 'success' || needs.browser.result == 'skipped') &&
+      vars.EARTH_CD == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/stage' ||
+      github.ref == 'refs/heads/master')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Publish Linux amd64 image
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ghcr.io/cosmicowlai/earth-backend
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx build --platform linux/amd64 -f deploy/Dockerfile --push \
+            -t "$IMAGE:$GITHUB_SHA" --metadata-file "$RUNNER_TEMP/image.json" .
+          echo "digest=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/image.json")" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: publish
+    if: "${{ !cancelled() && needs.publish.result == 'success' }}"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    environment: ${{ github.ref_name == 'master' && 'prod' || github.ref_name }}
+    concurrency:
+      group: deploy-${{ github.ref_name }}
+      cancel-in-progress: false
+    steps:
+      - name: Deploy verified digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ needs.publish.outputs.digest }}
+          SSH_KEY: ${{ secrets.EARTH_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.EARTH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
+          [[ $tip == "$GITHUB_SHA" ]] || { echo "Branch advanced, skipping stale run"; exit 0; }
+          umask 077
+          key="$RUNNER_TEMP/earth"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$key.hosts"
+          printf '%s\n' "$DIGEST" | ssh -T -i "$key" -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$key.hosts" earth-ci@31.97.235.248
