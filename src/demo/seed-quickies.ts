@@ -1,3 +1,4 @@
+import { demoPassword } from './demo-data';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { AuthService, type User } from '../community/auth.service';
@@ -10,6 +11,7 @@ export async function seedQuickies(
   auth: AuthService,
   quickies: QuickiesService,
   community: CommunityService,
+  password = demoPassword,
 ) {
   db.exec(
     'CREATE TABLE IF NOT EXISTS demo_seed_records (key TEXT PRIMARY KEY, entity_id TEXT NOT NULL)',
@@ -151,7 +153,7 @@ export async function seedQuickies(
       if (!user) {
         const session = await auth.register({
           email,
-          password: 'EarthDemo2026!',
+          password,
           name: activity.business ? 'The Sunday Social' : 'Alex Morgan',
           city,
         });
