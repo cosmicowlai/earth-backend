@@ -8,7 +8,7 @@ Set up the VPS once from the Hostinger terminal and configure GitHub in the brow
 | stage  | stage              | stage.earth.cosmicowl.in | api.stage.earth.cosmicowl.in | 3102 / 3202              |
 | master | prod               | earth.cosmicowl.in       | api.earth.cosmicowl.in       | 3103 / 3203              |
 
-Use the API hostname as the base URL without an /api suffix. For example, https://api.dev.earth.cosmicowl.in/health/ready reaches NestJS at /api/health/ready. The bare API hostname serves /api/health. Existing /api/... URLs still work. The web app keeps same-origin /api calls and its existing OAuth callbacks.
+Use the API hostname as the base URL without an /api suffix. For example, https://api.dev.earth.cosmicowl.in/health/ready reaches NestJS at /api/health/ready. Both the bare API hostname and the frontend’s `/api` or `/api/` serve the same health response. API hosts return 404 for `/api` and `/api/...`. Update direct clients and webhook registrations to drop this prefix before applying the change. The web app keeps same-origin /api calls and its existing OAuth callbacks.
 
 ### Existing VPS installations
 
@@ -18,16 +18,21 @@ New installations use the updated Nginx template automatically. For an existing 
 cd ~/earth-bootstrap
 git -c credential.helper= fetch origin dev
 git log -1 --oneline FETCH_HEAD
-git restore --source=FETCH_HEAD -- deploy/site.template deploy/update-nginx.sh
+git restore --source=FETCH_HEAD -- deploy/site.template deploy/update-nginx.sh deploy/release.sh
+bash -n deploy/release.sh && sudo install -o root -g root -m 755 deploy/release.sh /usr/local/sbin/earth-release
 sudo bash deploy/update-nginx.sh
 ```
 
-The updater backs up and updates the generated Earth sites only. It skips absent sites, stops before writing if a site was customized, and restores backups on validation or reload failure. For a customized site, merge the API server block manually using the displayed diff, then run `sudo nginx -t && sudo systemctl reload nginx`. Existing release scripts checking /api/health/ready remain compatible. No DNS or certificate changes are needed.
+The updater backs up and updates the generated Earth sites only. It skips absent sites, stops before writing if a site was customized, and restores backups on validation or reload failure. For a customized site, merge the API server block manually using the displayed diff, then run `sudo nginx -t && sudo systemctl reload nginx`. The installed release script must probe `/health/ready` on API hosts and `/api/health/ready` on frontend hosts. No DNS or certificate changes are needed.
 
 ```bash
-for host in api.dev.earth.cosmicowl.in api.stage.earth.cosmicowl.in api.earth.cosmicowl.in; do
+for domain in dev.earth.cosmicowl.in stage.earth.cosmicowl.in earth.cosmicowl.in; do
+  host=api.$domain
+  curl -fsS "https://$domain/api/health/ready"
+  echo
   curl -fsS "https://$host/health/ready"
   echo
+  curl -sS -o /dev/null -w "Expected 404, got %{http_code}\n" "https://$host/api/health/ready"
 done
 ```
 

@@ -21,7 +21,9 @@ for name in dev stage prod; do
   if cmp -s "$sites/$site" "$backup/$site.new"; then continue; fi
   # Preserve local edits by refusing to overwrite a customized site.
   normalized=$(sed "s/310$n/API_PORT/g;s/320$n/WEB_PORT/g;s/$domain/DOMAIN/g" "$sites/$site" | sha256sum)
-  if [[ ${normalized%% *} != 6da2feac6157721f4eb74066683b716f4cd267563419aa9b886c2a8025271fc5 ]]; then
+  if [[ ${normalized%% *} != 5d1b91f73b983c27db96696a2b9ba1ea3ce1a8ced0ed6d0339634143bb51d1c8 &&
+        ${normalized%% *} != f5f0d1a9ddb7eba6e3f5d48189ed45f4d89e5fe816a3da74973f67e4a52308bc &&
+        ${normalized%% *} != 6da2feac6157721f4eb74066683b716f4cd267563419aa9b886c2a8025271fc5 ]]; then
     echo "Customized site $site. Review diff -u $sites/$site $backup/$site.new before applying." >&2
     exit 1
   fi
